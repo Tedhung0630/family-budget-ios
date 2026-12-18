@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <title>家計簿 — iOS 家庭記帳與預算分析</title>
+  <meta name="description" content="專為 iOS 設計的家庭記帳與預算分析系統，支援日常收支管理、分類預算超支提醒、Chart.js 視覺化圖表與 CSV/JSON 備份。" />
+
+  <!-- iOS PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="家計簿" />
+  <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23007AFF'/%3E%3Crect x='14' y='18' width='36' height='28' rx='6' fill='white'/%3E%3Ccircle cx='42' cy='26' r='3' fill='%23FF9500'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23007AFF'/%3E%3Crect x='40' y='48' width='100' height='84' rx='14' fill='white'/%3E%3Crect x='54' y='68' width='44' height='10' rx='5' fill='%23007AFF'/%3E%3Crect x='54' y='88' width='72' height='8' rx='4' fill='%23D1D1D6'/%3E%3Crect x='54' y='104' width='56' height='8' rx='4' fill='%2334C759'/%3E%3Ccircle cx='118' cy='73' r='8' fill='%23FF9500'/%3E%3C/svg%3E" />
+
+  <link rel="stylesheet" href="./styles.css" />
+  <!-- Chart.js 4.4 -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="ios-shell">
+    <!-- Top iOS Navigation Bar -->
+    <header class="ios-navbar">
+      <div class="navbar-row">
+        <div class="navbar-title-group">
+          <h1 id="page-title" class="large-title">總覽</h1>
+          <span class="ios-badge-pill">iOS 家庭版</span>
+        </div>
+        <div class="navbar-actions">
+          <button id="btn-theme-toggle" class="icon-btn" type="button" aria-label="切換深淺色主題" title="切換深淺色主題">
+            <span id="theme-icon">🌙</span>
+          </button>
+          <button id="btn-quick-add" class="primary-pill-btn" type="button" aria-label="新增收支">
+            <span class="plus-icon">＋</span>
+            <span>記一筆</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Month Selector Strip -->
+      <div class="month-bar" role="region" aria-label="月份切換">
+        <button id="btn-prev-month" class="month-nav-btn" type="button" aria-label="上個月">‹</button>
+        <div class="month-picker-wrap">
+          <input id="month-input" type="month" class="month-native-input" aria-label="選擇月份" />
+          <span id="month-display" class="month-label">2026年12月</span>
+        </div>
+        <button id="btn-next-month" class="month-nav-btn" type="button" aria-label="下個月">›</button>
+        <button id="btn-today-month" class="today-btn" type="button">本月</button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="ios-main">
+      <!-- TAB 1: 總覽 Overview -->
+      <section id="tab-overview" class="tab-panel active" aria-labelledby="page-title">
+        <!-- Overspend Alert Banner (Dynamic) -->
+        <div id="overspend-banner" class="alert-banner hidden" role="alert"></div>
+
+        <!-- Monthly Balance Hero Card -->
+        <div class="ios-card hero-card">
+          <div class="hero-top">
+            <div>
+              <div class="caption-label">本月結餘</div>
+              <div id="stat-balance" class="hero-amount tabular-nums">NT$0</div>
+            </div>
+            <div class="savings-pill" id="stat-savings-rate">儲蓄率 0%</div>
+          </div>
+          <div class="hero-metrics">
+            <div class="metric-box">
+              <div class="metric-label">
+                <span class="dot dot-income"></span>本月收入
+              </div>
+              <div id="stat-income" class="metric-value income-text tabular-nums">NT$0</div>
+            </div>
+            <div class="metric-divider"></div>
+            <div class="metric-box">
+              <div class="metric-label">
+                <span class="dot dot-expense"></span>本月支出
+              </div>
+              <div id="stat-expense" class="metric-value expense-text tabular-nums">NT$0</div>
+            </div>
+          </div>
+          <!-- Monthly Total Budget Quick Progress -->
+          <div class="hero-budget-bar">
+            <div class="budget-bar-header">
+              <span class="caption-label">每月總預算執行率</span>
+              <span id="hero-budget-text" class="caption-strong tabular-nums">NT$0 / NT$0</span>
+            </div>
+            <div class="progress-track">
+              <div id="hero-budget-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Category Entry Shortcuts -->
+        <div class="section-header">
+          <h2 class="section-title">快速記帳</h2>
+          <span class="section-hint">點擊即開新增視窗</span>
+        </div>
+        <div id="quick-shortcuts" class="shortcut-strip"></div>
+
+        <!-- Recent Transactions Preview -->
+        <div class="section-header">
+          <h2 class="section-title">近期收支</h2>
+          <button id="btn-see-all-tx" class="link-btn" type="button">查看全部 ›</button>
+        </div>
+        <div id="overview-recent-list" class="ios-card list-card"></div>
+      </section>
+
+      <!-- TAB 2: 明細 Transactions -->
+      <section id="tab-transactions" class="tab-panel" aria-label="收支明細">
+        <!-- Filter Card -->
+        <div class="ios-card filter-card">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input id="filter-keyword" type="search" placeholder="搜尋品項、備註、成員或類別..." autocomplete="off" />
+            <button id="btn-clear-search" class="clear-btn hidden" type="button" aria-label="清除關鍵字">✕</button>
+          </div>
+          <div class="filter-row">
+            <div class="segmented-control" role="tablist" aria-label="收支類型篩選">
+              <button class="seg-btn active" data-type="all" type="button">全部</button>
+              <button class="seg-btn" data-type="expense" type="button">支出</button>
+              <button class="seg-btn" data-type="income" type="button">收入</button>
+            </div>
+            <select id="filter-category" class="ios-select" aria-label="依類別篩選">
+              <option value="all">所有類別</option>
+            </select>
+          </div>
+          <div class="filter-summary-row">
+            <span id="filter-count-text" class="caption-label">共 0 筆紀錄</span>
+            <div class="filter-summary-right">
+              <span id="filter-subtotal-text" class="caption-strong tabular-nums">小計 NT$0</span>
+              <button id="btn-reset-filters" class="link-btn small hidden" type="button">重設篩選</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Grouped Daily List -->
+        <div id="transactions-grouped-list" class="grouped-list"></div>
+      </section>
+
+      <!-- TAB 3: 預算 Budgets -->
+      <section id="tab-budgets" class="tab-panel" aria-label="預算管理">
+        <!-- Total Monthly Budget Card -->
+        <div class="ios-card budget-hero-card">
+          <div class="card-header-row">
+            <div>
+              <div class="caption-label">每月總預算</div>
+              <div id="budget-total-amount" class="budget-big-num tabular-nums">NT$45,000</div>
+            </div>
+            <button id="btn-edit-total-budget" class="secondary-pill-btn" type="button">設定總預算</button>
+          </div>
+          <div class="progress-track lg">
+            <div id="budget-total-fill" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <div class="budget-stats-grid">
+            <div class="budget-mini-stat">
+              <span class="caption-label">已支出</span>
+              <strong id="budget-total-spent" class="tabular-nums">NT$0</strong>
+            </div>
+            <div class="budget-mini-stat">
+              <span class="caption-label">剩餘可用</span>
+              <strong id="budget-total-remaining" class="tabular-nums">NT$0</strong>
+            </div>
+            <div class="budget-mini-stat">
+              <span class="caption-label">建議日均</span>
+              <strong id="budget-daily-allowance" class="tabular-nums">NT$0</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Category Budgets -->
+        <div class="section-header">
+          <h2 class="section-title">分類預算與超支警示</h2>
+          <span class="section-hint">點擊類別調整額度</span>
+        </div>
+        <div id="category-budget-list" class="ios-card list-card"></div>
+      </section>
+
+      <!-- TAB 4: 分析 Analytics (Chart.js) -->
+      <section id="tab-analytics" class="tab-panel" aria-label="圖表分析">
+        <!-- Expense Doughnut Chart Card -->
+        <div class="ios-card chart-card">
+          <div class="card-header-row">
+            <div>
+              <h2 class="card-title">各類支出占比</h2>
+              <p class="caption-label" id="pie-subtitle">2026年12月 支出結構</p>
+            </div>
+            <span id="pie-total-badge" class="pill-tag tabular-nums">NT$0</span>
+          </div>
+          <div class="chart-canvas-wrap pie-wrap">
+            <canvas id="expensePieChart"></canvas>
+            <div id="pie-empty-state" class="chart-empty hidden">本月尚無支出紀錄</div>
+          </div>
+          <div id="pie-legend-list" class="pie-legend-list"></div>
+        </div>
+
+        <!-- Monthly Trend Chart Card -->
+        <div class="ios-card chart-card">
+          <div class="card-header-row">
+            <div>
+              <h2 class="card-title">近 6 個月收支趨勢</h2>
+              <p class="caption-label">收入、支出與結餘變化</p>
+            </div>
+            <div class="segmented-control compact" role="tablist" aria-label="趨勢圖類型">
+              <button class="seg-btn active" data-chart-mode="line" type="button">折線</button>
+              <button class="seg-btn" data-chart-mode="bar" type="button">長條</button>
+            </div>
+          </div>
+          <div class="chart-canvas-wrap trend-wrap">
+            <canvas id="monthlyTrendChart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: 設定 Settings & Categories & Data -->
+      <section id="tab-settings" class="tab-panel" aria-label="設定與資料管理">
+        <!-- Category Management -->
+        <div class="section-header">
+          <h2 class="section-title">類別管理</h2>
+          <button id="btn-open-add-category" class="link-btn" type="button">＋ 新增類別</button>
+        </div>
+        <div class="ios-card settings-cat-card">
+          <div class="segmented-control" role="tablist" aria-label="類別檢視類型">
+            <button class="seg-btn active" data-cat-tab="expense" type="button">支出類別</button>
+            <button class="seg-btn" data-cat-tab="income" type="button">收入類別</button>
+          </div>
+          <div id="settings-category-list" class="cat-manage-list"></div>
+        </div>
+
+        <!-- Export & Backup -->
+        <div class="section-header">
+          <h2 class="section-title">CSV 匯出與 JSON 備份還原</h2>
+        </div>
+        <div class="ios-card list-card">
+          <button id="btn-export-csv-month" class="settings-row" type="button">
+            <div class="settings-row-left">
+              <span class="settings-icon bg-blue">📄</span>
+              <div>
+                <div class="row-title">匯出本月收支 (CSV)</div>
+                <div class="row-sub">含 UTF-8 BOM，Excel 開啟中文不亂碼</div>
+              </div>
+            </div>
+            <span class="chevron">›</span>
+          </button>
+          <button id="btn-export-csv-all" class="settings-row" type="button">
+            <div class="settings-row-left">
+              <span class="settings-icon bg-teal">📊</span>
+              <div>
+                <div class="row-title">匯出全部收支 (CSV)</div>
+                <div class="row-sub">匯出所有月份歷史紀錄</div>
+              </div>
+            </div>
+            <span class="chevron">›</span>
+          </button>
+          <button id="btn-export-json" class="settings-row" type="button">
+            <div class="settings-row-left">
+              <span class="settings-icon bg-green">💾</span>
+              <div>
+                <div class="row-title">備份完整資料 (JSON)</div>
+                <div class="row-sub">包含交易紀錄、自訂類別與預算設定</div>
+              </div>
+            </div>
+            <span class="chevron">›</span>
+          </button>
+          <label class="settings-row file-row" for="input-import-json">
+            <div class="settings-row-left">
+              <span class="settings-icon bg-orange">📥</span>
+              <div>
+                <div class="row-title">從 JSON 檔案還原</div>
+                <div class="row-sub">匯入先前的備份檔案覆蓋目前資料</div>
+              </div>
+            </div>
+            <span class="chevron">›</span>
+            <input id="input-import-json" type="file" accept=".json,application/json" class="sr-only" />
+          </label>
+        </div>
+
+        <!-- Demo & Reset -->
+        <div class="section-header">
+          <h2 class="section-title">資料維護</h2>
+        </div>
+        <div class="ios-card list-card">
+          <button id="btn-load-demo" class="settings-row" type="button">
+            <div class="settings-row-left">
+              <span class="settings-icon bg-indigo">✨</span>
+              <div>
+                <div class="row-title">載入家庭範例資料</div>
+                <div class="row-sub">恢復近 6 個月完整收支與預算範例</div>
+              </div>
+            </div>
+            <span class="chevron">›</span>
+          </button>
+          <button id="btn-clear-all" class="settings-row danger-row" type="button">
+            <div class="settings-row-left">
+              <span class="settings-icon bg-red">🗑️</span>
+              <div>
+                <div class="row-title">清空所有交易紀錄</div>
+                <div class="row-sub">保留類別與預算，僅清除收支明細</div>
+              </div>
+            </div>
+            <span class="chevron">›</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom iOS Tab Bar -->
+    <nav class="ios-tabbar" aria-label="主要導覽">
+      <button class="tab-btn active" data-tab="overview" type="button">
+        <span class="tab-icon">🏠</span>
+        <span class="tab-label">總覽</span>
+      </button>
+      <button class="tab-btn" data-tab="transactions" type="button">
+        <span class="tab-icon">🧾</span>
+        <span class="tab-label">明細</span>
+      </button>
+      <button class="tab-btn" data-tab="budgets" type="button">
+        <span class="tab-icon">🎯</span>
+        <span class="tab-label">預算</span>
+        <span id="budget-tab-dot" class="tab-alert-dot hidden"></span>
+      </button>
+      <button class="tab-btn" data-tab="analytics" type="button">
+        <span class="tab-icon">📈</span>
+        <span class="tab-label">分析</span>
+      </button>
+      <button class="tab-btn" data-tab="settings" type="button">
+        <span class="tab-icon">⚙️</span>
+        <span class="tab-label">設定</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL 1: Add / Edit Transaction Sheet -->
+  <div id="modal-tx" class="ios-sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-tx-title">
+    <div class="ios-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <button id="btn-close-tx" class="sheet-text-btn" type="button">取消</button>
+        <h3 id="modal-tx-title" class="sheet-title">新增收支</h3>
+        <button id="btn-save-tx" class="sheet-text-btn primary" type="button">儲存</button>
+      </div>
+      <form id="form-tx" class="sheet-body">
+        <input type="hidden" id="tx-id" />
+        <div class="segmented-control lg" role="tablist" aria-label="交易類型">
+          <button type="button" class="seg-btn active" data-tx-type="expense">支出</button>
+          <button type="button" class="seg-btn" data-tx-type="income">收入</button>
+        </div>
+
+        <div class="amount-input-group">
+          <span class="currency-prefix">NT$</span>
+          <input id="tx-amount" type="number" inputmode="decimal" min="1" step="1" placeholder="0" required />
+        </div>
+        <div class="quick-amounts">
+          <button type="button" class="chip-btn" data-add-amount="65">+65</button>
+          <button type="button" class="chip-btn" data-add-amount="100">+100</button>
+          <button type="button" class="chip-btn" data-add-amount="250">+250</button>
+          <button type="button" class="chip-btn" data-add-amount="500">+500</button>
+          <button type="button" class="chip-btn" data-add-amount="1000">+1,000</button>
+        </div>
+
+        <div class="form-field">
+          <label class="field-label">類別</label>
+          <div id="tx-category-grid" class="category-grid"></div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="tx-date" class="field-label">日期</label>
+            <input id="tx-date" type="date" class="ios-input" required />
+          </div>
+          <div class="form-field">
+            <label for="tx-member" class="field-label">家庭成員</label>
+            <select id="tx-member" class="ios-input">
+              <option value="家庭共用">家庭共用</option>
+              <option value="爸爸">爸爸</option>
+              <option value="媽媽">媽媽</option>
+              <option value="自己">自己</option>
+              <option value="孩子">孩子</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="tx-note" class="field-label">品項／備註</label>
+          <input id="tx-note" type="text" class="ios-input" placeholder="例如：早餐蛋餅與豆漿、捷運月票、12月薪資" maxlength="60" />
+        </div>
+
+        <button id="btn-delete-tx" type="button" class="danger-full-btn hidden">刪除此筆紀錄</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Add / Edit Category Sheet -->
+  <div id="modal-category" class="ios-sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-cat-title">
+    <div class="ios-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <button id="btn-close-cat" class="sheet-text-btn" type="button">取消</button>
+        <h3 id="modal-cat-title" class="sheet-title">新增類別</h3>
+        <button id="btn-save-cat" class="sheet-text-btn primary" type="button">儲存</button>
+      </div>
+      <form id="form-category" class="sheet-body">
+        <input type="hidden" id="cat-id" />
+        <div class="segmented-control" id="cat-type-seg">
+          <button type="button" class="seg-btn active" data-cat-type="expense">支出類別</button>
+          <button type="button" class="seg-btn" data-cat-type="income">收入類別</button>
+        </div>
+
+        <div class="form-field">
+          <label for="cat-name" class="field-label">類別名稱</label>
+          <input id="cat-name" type="text" class="ios-input" placeholder="例如：寵物、咖啡、房租" maxlength="16" required />
+        </div>
+
+        <div class="form-field" id="cat-budget-field">
+          <label for="cat-budget" class="field-label">預設每月預算 (NT$，0 表示不限)</label>
+          <input id="cat-budget" type="number" inputmode="numeric" min="0" step="100" class="ios-input" value="0" />
+        </div>
+
+        <div class="form-field">
+          <label class="field-label">圖示</label>
+          <div id="cat-icon-picker" class="picker-grid"></div>
+        </div>
+
+        <div class="form-field">
+          <label class="field-label">代表色</label>
+          <div id="cat-color-picker" class="color-grid"></div>
+        </div>
+
+        <button id="btn-delete-cat" type="button" class="danger-full-btn hidden">刪除此類別</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 3: Edit Budget Sheet -->
+  <div id="modal-budget" class="ios-sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-budget-title">
+    <div class="ios-sheet compact-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <button id="btn-close-budget" class="sheet-text-btn" type="button">取消</button>
+        <h3 id="modal-budget-title" class="sheet-title">設定預算</h3>
+        <button id="btn-save-budget" class="sheet-text-btn primary" type="button">套用</button>
+      </div>
+      <form id="form-budget" class="sheet-body">
+        <input type="hidden" id="budget-target-key" />
+        <p id="budget-modal-desc" class="caption-label">設定每月預算上限，系統將於達 80% 時提醒，超過 100% 時顯示超支警示。</p>
+        <div class="amount-input-group">
+          <span class="currency-prefix">NT$</span>
+          <input id="budget-input-amount" type="number" inputmode="numeric" min="0" step="100" placeholder="0" required />
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="ios-toast" class="ios-toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>
